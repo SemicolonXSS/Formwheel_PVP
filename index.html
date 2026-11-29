@@ -524,7 +524,8 @@ function beginRaidVictory(t, boss) {
   keys.clear();
   resetStick();
   const animated = !reduceMotion.matches;
-  const shards = animated ? Array.from({length: 52}, (_, i) => ({
+  const rushClear=!!raid.rush;
+  const shards = animated ? Array.from({length: rushClear?84:52}, (_, i) => ({
     angle: i * Math.PI * 2 / 52 + Math.random() * .15,
     distance: 55 + Math.random() * 180,
     size: 2 + Math.random() * 6,
@@ -532,12 +533,27 @@ function beginRaidVictory(t, boss) {
     color: victoryColors[i % victoryColors.length]
   })) : [];
   raid.victory = {
-    at: t, duration: animated ? 2.55 : 1.1, animated, boss, shards,
+    at: t, duration: animated ? (rushClear?4:2.55) : (rushClear?2:1.1), animated, boss, shards, rushClear, total:raid.rush?.order.length||0,
     fromX: arenaCamera.left + arenaCamera.width / 2
   };
 }
 
+function paintBossRushVictory(victory,elapsed,centerX){
+ const width=Math.max(60,Math.min(arenaCamera.width-20,520)),left=centerX-width/2;
+ const progress=victory.animated?clamp(elapsed/1.2,0,1):1;
+ const fade=victory.animated?clamp((victory.duration-elapsed)/.4,0,1):1;
+ g.save();g.fillStyle="rgba(7,10,25,.82)";g.fillRect(0,0,c.width,c.height);
+ const glow=g.createRadialGradient(centerX,230,0,centerX,230,Math.max(100,width*.7));glow.addColorStop(0,"#e8ad403e");glow.addColorStop(1,"#e8ad4000");g.fillStyle=glow;g.fillRect(left-100,0,width+200,460);
+ if(victory.animated)for(const s of victory.shards){const travel=s.distance*(.15+.85*progress);g.save();g.translate(centerX+Math.cos(s.angle)*travel,220+Math.sin(s.angle)*travel+elapsed*12);g.rotate(s.angle+elapsed*s.spin);g.globalAlpha=fade*.8;g.fillStyle=s.color;g.fillRect(-s.size/2,-s.size/2,s.size,s.size*1.7);g.restore();}
+ g.globalAlpha=fade;g.fillStyle="#10182bea";g.fillRect(left,120,width,218);g.strokeStyle="#ffd47c";g.lineWidth=2;g.strokeRect(left+1,121,width-2,216);
+ g.textAlign="center";g.fillStyle="#ffd47c";g.font="900 26px system-ui";g.fillText("✦ COMPLETE ✦",centerX,155,width-20);
+ g.fillStyle="#fff3cc";g.font="900 43px system-ui";g.fillText("BOSS RUSH CLEAR!",centerX,208,width-20);
+ g.font="800 25px system-ui";g.fillText("보스 러쉬 성공",centerX,245,width-20);
+ g.fillStyle="#f5d990";g.font="700 18px system-ui";g.fillText(victory.total+" / "+victory.total+" 보스 완전 정복",centerX,280,width-20);
+ g.fillStyle="#e3eaff";g.font="600 14px system-ui";g.fillText("획득한 전리품은 무기 선택 창에서 확인!",centerX,312,width-20);g.restore();
+}
 function paintRaidVictory(victory, elapsed, centerX) {
+  if(victory.rushClear){paintBossRushVictory(victory,elapsed,centerX);return;}
   const {boss, animated, shards} = victory;
   const {x, y} = boss;
   const burst = animated ? clamp((elapsed - .32) / 1.3, 0, 1) : .45;
@@ -681,7 +697,7 @@ const victory = raid?.victory;
 const victoryElapsed = victory ? Math.max(0,t-victory.at) : 0;
 if (victory) {
   const pan = victory.animated ? clamp(victoryElapsed/.48,0,1) : 1;
-  followArenaPlayer(victory.fromX+(victory.boss.x-victory.fromX)*(1-(1-pan)**2));
+  followArenaPlayer(victory.rushClear?victory.fromX:victory.fromX+(victory.boss.x-victory.fromX)*(1-(1-pan)**2));
 } else {
   followArenaPlayer(followedPlayer?.x ?? c.width / 2);
 }
