@@ -681,6 +681,30 @@ function paintFinalBossPatterns(R,centerX){
  if(k==="REFLECTION"||k==="ABSORPTION"){g.strokeStyle="#f9dd90";g.lineWidth=3;g.beginPath();g.arc(a.x,a.y,34,0,Math.PI*2);g.stroke();}
  const label=(f.warn?"⚠ "+f.next+" 준비":k);if(label){g.textAlign="center";g.fillStyle="#fff1c9";g.font="bold 17px system-ui";g.fillText(label,centerX,112,Math.max(70,arenaCamera.width-20));}g.restore();}
 }
+function raidBotDirection(o,intent,R,t,pace){
+ const hazards=balls.filter(b=>b.owner!==o&&(R.bosses.includes(b.owner)||b.owner.summoner||b.infected)&&Math.hypot(b.x-o.x,b.y-o.y)<260);
+ const allies=R.team.filter(v=>v!==o&&v.hp>0);
+ const bosses=R.bosses.filter(v=>v.hp>0);
+ let best=intent,bestScore=-Infinity;
+ for(let k=0;k<16;k++){
+  const angle=Math.atan2(intent.y,intent.x)+k*Math.PI/8,v={x:Math.cos(angle),y:Math.sin(angle)};
+  let score=2.5*(v.x*intent.x+v.y*intent.y);
+  for(const h of [.18,.38,.65]){
+   const x=o.x+v.x*pace*h,y=o.y+v.y*pace*h;
+   if(x<18||x>782||y<18||y>442||blocked(x,y,16)){score-=12;break;}
+   for(const b of hazards){const gap=Math.hypot(x-b.x-b.vx*h,y-b.y-b.vy*h);if(gap<65)score-=(65-gap)/9;}
+   for(const a of bosses){
+    if(a.prism&&R.clock<a.prism.until){const angle=(R.clock+h-a.prism.start)*.55;const gap=Math.abs((x-a.x)*Math.sin(angle)-(y-a.y)*Math.cos(angle));if(gap<48)score-=(48-gap)/5;}
+    if(a.pending&&Math.abs(a.pending.at-R.clock-h)<.6&&["overlord","eclipse","singularity"].includes(a.pending.type)&&Math.hypot(x-a.pending.x,y-a.pending.y)<165)score-=8;
+    if(a.finalState?.kind==="EVENT HORIZON"&&Math.hypot(x-400,y-230)>horizonRadius(a.finalState,R.clock+h)-20)score-=12;
+   }
+   for(const a of allies){const gap=Math.hypot(x-a.x,y-a.y),limit=a.infectedUntil>R.clock?125:55;if(gap<limit)score-=(limit-gap)/20;}
+  }
+  score+=.5*(v.x*(o.vx||0)+v.y*(o.vy||0))/Math.max(1,pace);
+  if(score>bestScore){bestScore=score;best=v;}
+ }
+ return best;
+}
 function updateRaid(t,dt){
  const R=raid;R.clock+=dt;const survivors=R.team.filter(o=>o.hp>0);for(const o of survivors)raidMvpStats(o).alive+=dt;if(survivors.length===1){for(const o of R.team)raidMvpStats(o).last=Number(o===survivors[0]);}const bosses=R.bosses.filter(o=>o.hp>0);R.minions??=[];R.minions=R.minions.filter(o=>o.hp>0&&o.summoner.hp>0);const enemies=()=>[...bosses,...R.minions].filter(o=>o.hp>0);const alive=()=>R.team.filter(o=>o.hp>0);R.items??=[];const itemTypes={heal:["＋","#5ee89b"],speed:["»","#62dcff"],power:["✦","#ffbd65"],shield:["◇","#bca4ff"]};if(R.clock>=(R.nextItem??3)&&R.items.length<5){R.nextItem=R.clock+(R.rush?rushLevels[R.rush.level].item:4);const type=Object.keys(itemTypes)[Math.floor(Math.random()*4)];const pos=safeSpawn({x:60+Math.random()*680,y:65+Math.random()*340},16);if(!blocked(pos.x,pos.y,16))R.items.push({type,x:pos.x,y:pos.y,expires:R.clock+15});}R.items=R.items.filter(item=>{if(R.clock>=item.expires)return false;const o=alive().find(o=>distance(o,item)<26);if(!o)return true;if(item.type==="heal")o.hp=o.maxHp;if(item.type==="speed")o.fastUntil=Math.max(o.fastUntil||0,t+15);if(item.type==="power")o.itemPower=Math.max(o.itemPower||0,t+15);if(item.type==="shield")o.shield=Math.max(o.shield||0,t+12);o.buffNotice=item.type;o.buffNoticeUntil=t+2;return false;});
 
@@ -698,7 +722,7 @@ function updateRaid(t,dt){
  if(item.type!=="heal"&&p.hp>0&&distance(p,item)<65&&distance(p,item)<distance(o,item))score=0;score-=distance(o,item)*.13;
  if(score>bestScore&&distance(o,item)/(155*(t<(o.fastUntil||0)?2:1))<item.expires-R.clock){best=item;bestScore=score;}}
  if(best)reserved.add(best);
- const priority=v=>distance(o,v)+120*v.hp/v.maxHp+(t<v.shield?240:0);const targets=enemies();if(!targets.includes(o.aiTarget)||R.clock>=(o.nextTarget??0)){o.aiTarget=targets.sort((x,y)=>priority(x)-priority(y))[0];o.nextTarget=R.clock+1.2;}const a=o.aiTarget;if(!a)continue;const d=norm(a.x-o.x,a.y-o.y),range=distance(o,a),pref=[0,125,220,280][i],rad=clamp((range-pref)/100,-1,1),side=(o.orbitDirection??=i===2?-1:1)*.65;const retreat=ratio<.3&&t>=o.shield;const push=t<(o.itemPower||0)&&t<o.shield;const intent=best?norm(best.x-o.x,best.y-o.y):norm(d.x*(retreat?-1:push?Math.max(.2,rad):rad)-d.y*side,d.y*(retreat?-1:push?Math.max(.2,rad):rad)+d.x*side);const v=intent;const pace=155*(t<(o.fastUntil||0)?2:1);o.vx+=(v.x*pace-o.vx)*Math.min(1,dt*5);o.vy+=(v.y*pace-o.vy)*Math.min(1,dt*5);const oldX=o.x,oldY=o.y;moveRaidBoss(o,o.vx*dt,o.vy*dt,dt,16);o.stuckTime=Math.hypot(o.x-oldX,o.y-oldY)<dt*12?(o.stuckTime||0)+dt:0;if(o.stuckTime>.6){o.orbitDirection=-(o.orbitDirection||1);o.stuckTime=0;o.nextTarget=0;}if(t-o.shot>[0,.32,1.35,1.1][i]){o.shot=t;bolt(o,a,[0,5,13,5][i],[0,520,260,340][i],[null,"spark","heavy","wave"][i]);}if(t>=(o.nextRole??0)){o.nextRole=t+(i===2?7:5);if(i===2){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);if(ally!==o)raidMvpStats(o).support+=Math.max(0,t+2.5-Math.max(t,ally.shield||0))*7;ally.shield=Math.max(ally.shield||0,t+2.5);ally.buffNotice="shield";ally.buffNoticeUntil=t+2;}if(i===3){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);if(ally!==o)raidMvpStats(o).support+=Math.min(18,ally.maxHp-ally.hp);ally.hp=Math.min(ally.maxHp,ally.hp+18);ally.buffNotice="heal";ally.buffNoticeUntil=t+2;}}}
+ const priority=v=>distance(o,v)+120*v.hp/v.maxHp+(t<v.shield?240:0);const targets=enemies();if(!targets.includes(o.aiTarget)||R.clock>=(o.nextTarget??0)){o.aiTarget=targets.sort((x,y)=>priority(x)-priority(y))[0];o.nextTarget=R.clock+1.2;}const a=o.aiTarget;if(!a)continue;const d=norm(a.x-o.x,a.y-o.y),range=distance(o,a),pref=[0,125,220,280][i],rad=clamp((range-pref)/100,-1,1),side=(o.orbitDirection??=i===2?-1:1)*.65;const retreat=ratio<.42&&t>=o.shield;const push=t<(o.itemPower||0)&&t<o.shield;const intent=best?norm(best.x-o.x,best.y-o.y):norm(d.x*(retreat?-1:push?Math.max(.2,rad):rad)-d.y*side,d.y*(retreat?-1:push?Math.max(.2,rad):rad)+d.x*side);const pace=175*(t<(o.fastUntil||0)?2:1);if(R.clock>=(o.nextThink??0)||!o.aiDirection){o.aiDirection=raidBotDirection(o,intent,R,t,pace);o.nextThink=R.clock+.12;}const v=o.aiDirection;o.vx+=(v.x*pace-o.vx)*Math.min(1,dt*5);o.vy+=(v.y*pace-o.vy)*Math.min(1,dt*5);const oldX=o.x,oldY=o.y;moveRaidBoss(o,o.vx*dt,o.vy*dt,dt,16);o.stuckTime=Math.hypot(o.x-oldX,o.y-oldY)<dt*12?(o.stuckTime||0)+dt:0;if(o.stuckTime>.6){o.orbitDirection=-(o.orbitDirection||1);o.stuckTime=0;o.nextTarget=0;}if(firstWallHit(o.x,o.y,a.x,a.y)===null&&t-o.shot>[0,.32,1.35,1.1][i]){o.shot=t;bolt(o,a,[0,5,13,5][i],[0,520,260,340][i],[null,"spark","heavy","wave"][i]);}if(t>=(o.nextRole??0)){o.nextRole=t+(i===2?7:5);if(i===2){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);if(ally.hp/ally.maxHp>.85||ally.shield>t+1){o.nextRole=t+.4;continue;}if(ally!==o)raidMvpStats(o).support+=Math.max(0,t+2.5-Math.max(t,ally.shield||0))*7;ally.shield=Math.max(ally.shield||0,t+2.5);ally.buffNotice="shield";ally.buffNoticeUntil=t+2;}if(i===3){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);if(ally.maxHp-ally.hp<12){o.nextRole=t+.4;continue;}if(ally!==o)raidMvpStats(o).support+=Math.min(18,ally.maxHp-ally.hp);ally.hp=Math.min(ally.maxHp,ally.hp+18);ally.buffNotice="heal";ally.buffNoticeUntil=t+2;}}}
  for(const a of bosses){if(a.name==="eclipse"||a.name==="singularity")finalBossPattern(a,R,t,dt);if(a.name==="chronos"){a.hpHistory??=[];if(R.clock>=(a.nextHistory??0)){a.nextHistory=R.clock+.15;a.hpHistory.push({at:R.clock,hp:a.hp});while(a.hpHistory.length>1&&a.hpHistory[1].at<=R.clock-10)a.hpHistory.shift();}}const partner=bosses.find(o=>o!==a);const enraged=!R.rush&&R.bosses.length===2&&!partner;
  if(partner&&R.clock>=(a.nextCoop??(8+R.bosses.indexOf(a)*3))){
  let action=a.name;if(action==="omega")action=partner.hp<partner.maxHp*.65?"overlord":partner.shield<=t?"titan":"chaos";
