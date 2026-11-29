@@ -437,20 +437,32 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const victoryColors = ["#fff3b0", "#ffbd63", "#ff89bc", "#ad9dff", "#a9efff"];
 
 let defeatTimer = null;
-function showDefeat() {
+function raidMvpStats(o){return o.mvp??={damage:0,kills:0,alive:0,support:0,last:0};}
+function showRaidResult(won){
+ if(defeatTimer!==null)return;
+ const R=raid,names=["PLAYER","ATTACKER","DEFENDER","SUPPORTER"];
+ const rows=R.team.map((o,i)=>({name:names[i],...raidMvpStats(o)}));
+ const max=k=>Math.max(1,...rows.map(o=>o[k]));
+ for(const o of rows)o.score=40*o.damage/max("damage")+20*o.kills/max("kills")+15*o.alive/max("alive")+15*o.last+10*o.support/max("support");
+ rows.sort((a,b)=>b.score-a.score||b.damage-a.damage);
+ showDefeat(won,rows);
+}
+function showDefeat(won=false,rows=null) {
   if (defeatTimer !== null) return;
   keys.clear(); resetStick(); balls = [];
   const overlay = document.createElement("div");
   overlay.className = "pvp-defeat-overlay";
   overlay.setAttribute("role","status");
-  overlay.textContent = "DEFEAT · 패배";
+  overlay.textContent = won?"VICTORY · 승리":"DEFEAT · 패배";
   get("battle-card").appendChild(overlay);
   get("arena-start").disabled = true;
   defeatTimer = setTimeout(() => {
-    defeatTimer = null; overlay.remove();
-    get("arena-start").disabled = false;
-    setArenaMatchActive(false);
-  }, 1000);
+    overlay.style.cssText="pointer-events:auto;overflow:auto;letter-spacing:normal;font:600 16px system-ui;text-shadow:none;padding:16px;box-sizing:border-box;";
+    const panel=document.createElement("div");panel.style.cssText="width:min(100%,480px);max-height:100%;overflow:auto;text-align:center;background:#141d30;border:1px solid #d7b66b;border-radius:18px;padding:16px;color:#fff;box-sizing:border-box;";
+    const heading=document.createElement("h2");heading.textContent=won?"VICTORY · 승리":"DEFEAT · 패배";panel.append(heading);
+    if(rows){const m=document.createElement("h2");m.style.color="#ffd47c";m.textContent="🏆 MVP · "+rows[0].name;panel.append(m);for(const [i,o] of rows.entries()){const line=document.createElement("div");line.style.cssText="padding:9px 0;border-bottom:1px solid #ffffff22;font-size:14px;";line.textContent=(i+1)+". "+o.name+" · "+o.score.toFixed(1)+"점 | 피해 "+Math.round(o.damage)+" · 막타 "+o.kills+" · 생존 "+Math.floor(o.alive)+"초 · 지원 "+Math.round(o.support)+(o.last?" · 최후 생존":"");panel.append(line);}}
+    const exit=document.createElement("button");exit.textContent="결과 확인 · 나가기";exit.style.cssText="margin-top:16px;padding:12px 24px;cursor:pointer;";exit.onclick=()=>{defeatTimer=null;overlay.remove();get("arena-start").disabled=false;setArenaMatchActive(false);};panel.append(exit);overlay.replaceChildren(panel);
+  }, won?0:1000);
 }
 const bossArenas={
  titan:{color:"#92744c",walls:[]},
@@ -531,7 +543,7 @@ function finishRaid(won) {
   get("status").textContent = raid.rush ? (won ? `🏆 BOSS RUSH ${raid.rush.level.toUpperCase()} 완전 정복! ${raid.rush.order.length}/${raid.rush.order.length}${raid.rush.level==="hard"?" · EXTREME 해금!":""}` : `BOSS RUSH 실패 · ${raid.rush.order.filter(k=>raid.bosses.some(o=>o.name===k)&&raid.bosses.filter(o=>o.name===k).every(o=>o.hp<=0)).length}/${raid.rush.order.length} 격파`) : raid.custom
     ? (won ? "🛠 커스텀 레이드 클리어 · 비공식" : "커스텀 레이드 실패 · 비공식")
     : (won ? "🏆 RAID 클리어!" : "RAID 실패 · 팀 전멸");
-  if (won) setArenaMatchActive(false); else showDefeat();
+  showRaidResult(won);
 }
 
 function beginRaidVictory(t, boss) {
@@ -670,7 +682,7 @@ function paintFinalBossPatterns(R,centerX){
  const label=(f.warn?"⚠ "+f.next+" 준비":k);if(label){g.textAlign="center";g.fillStyle="#fff1c9";g.font="bold 17px system-ui";g.fillText(label,centerX,112,Math.max(70,arenaCamera.width-20));}g.restore();}
 }
 function updateRaid(t,dt){
- const R=raid;R.clock+=dt;const bosses=R.bosses.filter(o=>o.hp>0);R.minions??=[];R.minions=R.minions.filter(o=>o.hp>0&&o.summoner.hp>0);const enemies=()=>[...bosses,...R.minions].filter(o=>o.hp>0);const alive=()=>R.team.filter(o=>o.hp>0);R.items??=[];const itemTypes={heal:["＋","#5ee89b"],speed:["»","#62dcff"],power:["✦","#ffbd65"],shield:["◇","#bca4ff"]};if(R.clock>=(R.nextItem??3)&&R.items.length<5){R.nextItem=R.clock+(R.rush?rushLevels[R.rush.level].item:4);const type=Object.keys(itemTypes)[Math.floor(Math.random()*4)];const pos=safeSpawn({x:60+Math.random()*680,y:65+Math.random()*340},16);if(!blocked(pos.x,pos.y,16))R.items.push({type,x:pos.x,y:pos.y,expires:R.clock+15});}R.items=R.items.filter(item=>{if(R.clock>=item.expires)return false;const o=alive().find(o=>distance(o,item)<26);if(!o)return true;if(item.type==="heal")o.hp=o.maxHp;if(item.type==="speed")o.fastUntil=Math.max(o.fastUntil||0,t+15);if(item.type==="power")o.itemPower=Math.max(o.itemPower||0,t+15);if(item.type==="shield")o.shield=Math.max(o.shield||0,t+12);o.buffNotice=item.type;o.buffNoticeUntil=t+2;return false;});
+ const R=raid;R.clock+=dt;const survivors=R.team.filter(o=>o.hp>0);for(const o of survivors)raidMvpStats(o).alive+=dt;if(survivors.length===1){for(const o of R.team)raidMvpStats(o).last=Number(o===survivors[0]);}const bosses=R.bosses.filter(o=>o.hp>0);R.minions??=[];R.minions=R.minions.filter(o=>o.hp>0&&o.summoner.hp>0);const enemies=()=>[...bosses,...R.minions].filter(o=>o.hp>0);const alive=()=>R.team.filter(o=>o.hp>0);R.items??=[];const itemTypes={heal:["＋","#5ee89b"],speed:["»","#62dcff"],power:["✦","#ffbd65"],shield:["◇","#bca4ff"]};if(R.clock>=(R.nextItem??3)&&R.items.length<5){R.nextItem=R.clock+(R.rush?rushLevels[R.rush.level].item:4);const type=Object.keys(itemTypes)[Math.floor(Math.random()*4)];const pos=safeSpawn({x:60+Math.random()*680,y:65+Math.random()*340},16);if(!blocked(pos.x,pos.y,16))R.items.push({type,x:pos.x,y:pos.y,expires:R.clock+15});}R.items=R.items.filter(item=>{if(R.clock>=item.expires)return false;const o=alive().find(o=>distance(o,item)<26);if(!o)return true;if(item.type==="heal")o.hp=o.maxHp;if(item.type==="speed")o.fastUntil=Math.max(o.fastUntil||0,t+15);if(item.type==="power")o.itemPower=Math.max(o.itemPower||0,t+15);if(item.type==="shield")o.shield=Math.max(o.shield||0,t+12);o.buffNotice=item.type;o.buffNoticeUntil=t+2;return false;});
 
  if(p.hp>0&&t>p.stun&&!(p.infectedUntil>R.clock)){const v=movement();if(bosses.some(b=>b.finalState?.kind==="REVERSE WORLD")){v.x*=-1;v.y*=-1;}p.vx+=(v.x*p.moveSpeed-p.vx)*Math.min(1,dt*11);p.vy+=(v.y*p.moveSpeed-p.vy)*Math.min(1,dt*11);move(p,p.vx*dt*(t<(p.fastUntil||0)?2:1),p.vy*dt*(t<(p.fastUntil||0)?2:1));}
  function bolt(from,to,damage,speed,kind){const d=norm(to.x-from.x,to.y-from.y);balls.push({x:from.x,y:from.y,vx:d.x*speed,vy:d.y*speed,owner:from,damage:damage*(t<(from.itemPower||0)?3:1),life:2.5,weapon:kind||(R.bosses.includes(from)?(bossWeaponKinds[from.name]):"orb")});}
@@ -686,7 +698,7 @@ function updateRaid(t,dt){
  if(item.type!=="heal"&&p.hp>0&&distance(p,item)<65&&distance(p,item)<distance(o,item))score=0;score-=distance(o,item)*.13;
  if(score>bestScore&&distance(o,item)/(155*(t<(o.fastUntil||0)?2:1))<item.expires-R.clock){best=item;bestScore=score;}}
  if(best)reserved.add(best);
- const priority=v=>distance(o,v)+120*v.hp/v.maxHp+(t<v.shield?240:0);const targets=enemies();if(!targets.includes(o.aiTarget)||R.clock>=(o.nextTarget??0)){o.aiTarget=targets.sort((x,y)=>priority(x)-priority(y))[0];o.nextTarget=R.clock+1.2;}const a=o.aiTarget;if(!a)continue;const d=norm(a.x-o.x,a.y-o.y),range=distance(o,a),pref=[0,125,220,280][i],rad=clamp((range-pref)/100,-1,1),side=(o.orbitDirection??=i===2?-1:1)*.65;const retreat=ratio<.3&&t>=o.shield;const push=t<(o.itemPower||0)&&t<o.shield;const intent=best?norm(best.x-o.x,best.y-o.y):norm(d.x*(retreat?-1:push?Math.max(.2,rad):rad)-d.y*side,d.y*(retreat?-1:push?Math.max(.2,rad):rad)+d.x*side);const v=intent;const pace=155*(t<(o.fastUntil||0)?2:1);o.vx+=(v.x*pace-o.vx)*Math.min(1,dt*5);o.vy+=(v.y*pace-o.vy)*Math.min(1,dt*5);const oldX=o.x,oldY=o.y;moveRaidBoss(o,o.vx*dt,o.vy*dt,dt,16);o.stuckTime=Math.hypot(o.x-oldX,o.y-oldY)<dt*12?(o.stuckTime||0)+dt:0;if(o.stuckTime>.6){o.orbitDirection=-(o.orbitDirection||1);o.stuckTime=0;o.nextTarget=0;}if(t-o.shot>[0,.32,1.35,1.1][i]){o.shot=t;bolt(o,a,[0,5,13,5][i],[0,520,260,340][i],[null,"spark","heavy","wave"][i]);}if(t>=(o.nextRole??0)){o.nextRole=t+(i===2?7:5);if(i===2){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);ally.shield=Math.max(ally.shield||0,t+2.5);ally.buffNotice="shield";ally.buffNoticeUntil=t+2;}if(i===3){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);ally.hp=Math.min(ally.maxHp,ally.hp+18);ally.buffNotice="heal";ally.buffNoticeUntil=t+2;}}}
+ const priority=v=>distance(o,v)+120*v.hp/v.maxHp+(t<v.shield?240:0);const targets=enemies();if(!targets.includes(o.aiTarget)||R.clock>=(o.nextTarget??0)){o.aiTarget=targets.sort((x,y)=>priority(x)-priority(y))[0];o.nextTarget=R.clock+1.2;}const a=o.aiTarget;if(!a)continue;const d=norm(a.x-o.x,a.y-o.y),range=distance(o,a),pref=[0,125,220,280][i],rad=clamp((range-pref)/100,-1,1),side=(o.orbitDirection??=i===2?-1:1)*.65;const retreat=ratio<.3&&t>=o.shield;const push=t<(o.itemPower||0)&&t<o.shield;const intent=best?norm(best.x-o.x,best.y-o.y):norm(d.x*(retreat?-1:push?Math.max(.2,rad):rad)-d.y*side,d.y*(retreat?-1:push?Math.max(.2,rad):rad)+d.x*side);const v=intent;const pace=155*(t<(o.fastUntil||0)?2:1);o.vx+=(v.x*pace-o.vx)*Math.min(1,dt*5);o.vy+=(v.y*pace-o.vy)*Math.min(1,dt*5);const oldX=o.x,oldY=o.y;moveRaidBoss(o,o.vx*dt,o.vy*dt,dt,16);o.stuckTime=Math.hypot(o.x-oldX,o.y-oldY)<dt*12?(o.stuckTime||0)+dt:0;if(o.stuckTime>.6){o.orbitDirection=-(o.orbitDirection||1);o.stuckTime=0;o.nextTarget=0;}if(t-o.shot>[0,.32,1.35,1.1][i]){o.shot=t;bolt(o,a,[0,5,13,5][i],[0,520,260,340][i],[null,"spark","heavy","wave"][i]);}if(t>=(o.nextRole??0)){o.nextRole=t+(i===2?7:5);if(i===2){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);if(ally!==o)raidMvpStats(o).support+=Math.max(0,t+2.5-Math.max(t,ally.shield||0))*7;ally.shield=Math.max(ally.shield||0,t+2.5);ally.buffNotice="shield";ally.buffNoticeUntil=t+2;}if(i===3){const ally=alive().reduce((x,y)=>x.hp/x.maxHp<y.hp/y.maxHp?x:y);if(ally!==o)raidMvpStats(o).support+=Math.min(18,ally.maxHp-ally.hp);ally.hp=Math.min(ally.maxHp,ally.hp+18);ally.buffNotice="heal";ally.buffNoticeUntil=t+2;}}}
  for(const a of bosses){if(a.name==="eclipse"||a.name==="singularity")finalBossPattern(a,R,t,dt);if(a.name==="chronos"){a.hpHistory??=[];if(R.clock>=(a.nextHistory??0)){a.nextHistory=R.clock+.15;a.hpHistory.push({at:R.clock,hp:a.hp});while(a.hpHistory.length>1&&a.hpHistory[1].at<=R.clock-10)a.hpHistory.shift();}}const partner=bosses.find(o=>o!==a);const enraged=!R.rush&&R.bosses.length===2&&!partner;
  if(partner&&R.clock>=(a.nextCoop??(8+R.bosses.indexOf(a)*3))){
  let action=a.name;if(action==="omega")action=partner.hp<partner.maxHp*.65?"overlord":partner.shield<=t?"titan":"chaos";
@@ -717,7 +729,7 @@ function updateRaid(t,dt){
  R.minionLinks??=[];R.minionLinks=R.minionLinks.filter(q=>q.until>R.clock&&q.from.hp>0&&q.to.hp>0&&q.to.summoner.hp>0);
  if(R.clock>=(R.nextMinionLink??7)){R.nextMinionLink=R.clock+6;const nodes=R.minions.filter(o=>o.hp>0&&o.summoner.hp>0);for(const boss of bosses){for(const node of nodes.slice(0,4)){R.minionLinks.push({from:boss,to:node,at:R.clock+.8,until:R.clock+3.8});}}}
  for(const q of R.minionLinks){if(R.clock<q.at)continue;const dx=q.to.x-q.from.x,dy=q.to.y-q.from.y,len=dx*dx+dy*dy;if(len<1)continue;for(const o of alive()){const u=clamp(((o.x-q.from.x)*dx+(o.y-q.from.y)*dy)/len,0,1);if(Math.hypot(o.x-q.from.x-u*dx,o.y-q.from.y-u*dy)<18&&t>=o.shield&&R.clock>=(o.linkHit??0)){o.hp=Math.max(0,o.hp-10);o.linkHit=R.clock+.4;}}}
- for(const b of balls){const ox=b.x,oy=b.y,nx=ox+b.vx*dt,ny=oy+b.vy*dt;let hit=null,best=Infinity;for(const o of ((R.bosses.includes(b.owner)||b.owner.summoner||b.infected)?alive().filter(o=>o!==b.owner):enemies())){const h=targetHit(ox,oy,nx,ny,o,15);if(h!==null&&h<best){best=h;hit=o;}}const wall=firstWallHit(ox,oy,nx,ny);if(wall!==null&&wall<=best){b.life=0;hit=null;}if(hit){if(t>=(hit.shield||0)){if(b.dream)hit.stun=Math.max(hit.stun||0,t+10);else{const before=hit.hp;const dealt=b.damage*(b.owner===p&&t<(p.itemPower||0)?3:1);if(hit.finalState?.kind==="REFLECTION"){if(b.owner.hp>0&&t>=(b.owner.shield||0))b.owner.hp=Math.max(0,b.owner.hp-dealt*.4);}else if(hit.finalState?.kind==="ABSORPTION"){hit.hp=Math.min(hit.maxHp,hit.hp+dealt*1.0);}else hit.hp=Math.max(0,hit.hp-dealt);if(b.owner===p&&!b.superAttack)chargeSuper(before-hit.hp);if(hit.hp===0&&R.bosses.includes(hit))R.lastDefeatedBoss=hit;if(b.slow)hit.slow=b.superAttack?Infinity:Math.max(hit.slow||0,t+1.5);}}b.life=0;}b.x=nx;b.y=ny;b.life-=dt;if(nx<0||nx>800||ny<0||ny>460)b.life=0;}
+ for(const b of balls){const ox=b.x,oy=b.y,nx=ox+b.vx*dt,ny=oy+b.vy*dt;let hit=null,best=Infinity;for(const o of ((R.bosses.includes(b.owner)||b.owner.summoner||b.infected)?alive().filter(o=>o!==b.owner):enemies())){const h=targetHit(ox,oy,nx,ny,o,15);if(h!==null&&h<best){best=h;hit=o;}}const wall=firstWallHit(ox,oy,nx,ny);if(wall!==null&&wall<=best){b.life=0;hit=null;}if(hit){if(t>=(hit.shield||0)){if(b.dream)hit.stun=Math.max(hit.stun||0,t+10);else{const before=hit.hp;const dealt=b.damage*(b.owner===p&&t<(p.itemPower||0)?3:1);if(hit.finalState?.kind==="REFLECTION"){if(b.owner.hp>0&&t>=(b.owner.shield||0))b.owner.hp=Math.max(0,b.owner.hp-dealt*.4);}else if(hit.finalState?.kind==="ABSORPTION"){hit.hp=Math.min(hit.maxHp,hit.hp+dealt*1.0);}else hit.hp=Math.max(0,hit.hp-dealt);if(R.team.includes(b.owner)&&!R.team.includes(hit)&&!b.infected){const stats=raidMvpStats(b.owner);stats.damage+=Math.max(0,before-hit.hp);if(before>0&&hit.hp===0)stats.kills++;}if(b.owner===p&&!b.superAttack&&!b.infected)chargeSuper(before-hit.hp);if(hit.hp===0&&R.bosses.includes(hit))R.lastDefeatedBoss=hit;if(b.slow)hit.slow=b.superAttack?Infinity:Math.max(hit.slow||0,t+1.5);}}b.life=0;}b.x=nx;b.y=ny;b.life-=dt;if(nx<0||nx>800||ny<0||ny>460)b.life=0;}
  balls=balls.filter(b=>b.life>0);
  for(const o of R.team)if(o.hp<=0&&!o.reviveAt){o.reviveAt=R.clock+(R.rush?rushLevels[R.rush.level].revive:10);o.deathInfected=o.infectedUntil>R.clock;o.deathX=o.x;o.deathY=o.y;o.vx=o.vy=0;}
  get("hp").textContent=String(Math.ceil(p.hp));get("aihp").textContent=String(Math.ceil(R.bosses.reduce((sum,o)=>sum+o.hp,0)));
