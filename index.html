@@ -817,6 +817,7 @@ function firebasePattern(a,R,t){
  }
 }
 function paintFinalBossPatterns(R,centerX){
+ if(!R||!playing)return;
  for(const a of R.bosses){if(a.hp<=0)continue;const death=Object.keys(raidBosses).indexOf(a.name)>Object.keys(raidBosses).indexOf("hydra");if(!death)continue;g.save();g.textAlign="center";g.font="bold 12px monospace";g.fillStyle="#ff6060";g.fillText(a.name==="github"?"UNOFFICIAL DEATH BOSS":"DEATH BOSS",a.x,a.y-52);const f=a.gitState;if(f){g.strokeStyle="#a371f7";g.lineWidth=2;for(const m of f.marks){g.beginPath();g.arc(m.x,m.y,m.r,0,Math.PI*2);g.stroke();}g.fillStyle="#7ee787";g.fillText((f.until>R.clock?f.label:"GITHUB")+" | ACTIONS "+f.jobs.length+"/8",a.x,a.y-67);const clock=R.clock,urgent=a.hp/a.maxHp<.2;g.save();g.translate(a.x,a.y);const glow=g.createRadialGradient(0,0,8,0,0,110);glow.addColorStop(0,"#a371f766");glow.addColorStop(.5,"#7030cf33");glow.addColorStop(1,"#7030cf00");g.fillStyle=glow;g.fillRect(-110,-110,220,220);
  for(let i=0;i<6;i++){g.save();g.rotate(clock*(i%2?-.8:.8)+i);g.strokeStyle=i%3===0?"#7ee787":i%3===1?"#a371f7":"#ff6060";g.globalAlpha=.55;g.setLineDash([9+i*3,7]);g.lineWidth=2;g.beginPath();g.arc(0,0,30+i*9,0,Math.PI*2);g.stroke();g.restore();}
  for(let i=0;i<(urgent?72:40);i++){const angle=i*2.399+clock*(i%2?1:-1),rad=35+(i*17%65);g.globalAlpha=.35+.35*Math.sin(clock*2+i)**2;g.fillStyle=i%3===0?"#7ee787":"#c084fc";g.fillRect(Math.cos(angle)*rad,Math.sin(angle)*rad,3,3);}
