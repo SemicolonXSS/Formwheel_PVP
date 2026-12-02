@@ -387,19 +387,18 @@ c.addEventListener("touchend", cancelArenaTapDefault, {passive: false});
 ["pointerup","pointercancel"].forEach(k=>c.addEventListener(k,()=>held=false));
 const stick=get("joystick"),knob=get("joystick-knob"),stickVector={x:0,y:0};let stickPointer=null;
 // Keep control gestures inside the arena, including iOS embedded browsers.
-let controlTouch=false;
+let stickTouch=null;
 const controlArea=e=>e.target instanceof Element&&!!e.target.closest("#joystick,#fire,#special,#arena");
-document.addEventListener("touchstart",e=>{if(controlArea(e)){controlTouch=true;if(e.target.closest("#joystick,#arena")&&e.cancelable)e.preventDefault();}},{capture:true,passive:false});
-document.addEventListener("touchmove",e=>{if((controlTouch||controlArea(e))&&e.cancelable)e.preventDefault();},{capture:true,passive:false});
-for(const type of ["touchend","touchcancel"])document.addEventListener(type,e=>{if(!e.touches.length)controlTouch=false;},{capture:true,passive:true});
-window.addEventListener("blur",()=>{controlTouch=false;resetStick();});
-
-function resetStick(){const id=stickPointer;stickPointer=null;stickVector.x=stickVector.y=0;knob.style.transform="translate(-50%,-50%)";if(id!==null&&stick.hasPointerCapture(id))stick.releasePointerCapture(id);}
+function resetStick(){const id=stickPointer;stickPointer=null;stickTouch=null;stickVector.x=stickVector.y=0;knob.style.transform="translate(-50%,-50%)";if(id!==null){try{if(stick.hasPointerCapture(id))stick.releasePointerCapture(id)}catch(e){}}}
 function updateStick(e){const r=stick.getBoundingClientRect(),radius=r.width*.34,dx=(e.clientX-r.left-r.width/2)/radius,dy=(e.clientY-r.top-r.height/2)/radius,rotated=document.body.classList.contains('fw-rotated'),x=rotated?dy:dx,y=rotated?-dx:dy,d=Math.hypot(x,y),scale=Math.max(1,d);stickVector.x=d<.12?0:x/scale;stickVector.y=d<.12?0:y/scale;knob.style.transform="translate(-50%,-50%) translate("+stickVector.x*radius+"px,"+stickVector.y*radius+"px)";}
-stick.addEventListener("pointerdown",e=>{if(stickPointer!==null)return;e.preventDefault();stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e);});
-stick.addEventListener("pointermove",e=>{if(e.pointerId===stickPointer)updateStick(e);});
-for(const ev of ["pointerup","pointercancel","lostpointercapture"])stick.addEventListener(ev,e=>{if(e.pointerId===stickPointer)resetStick();});
-window.addEventListener("blur",resetStick);document.addEventListener("visibilitychange",()=>{if(document.hidden)resetStick();});
+stick.addEventListener("touchstart",e=>{if(e.cancelable)e.preventDefault();if(stickTouch!==null)return;resetStick();const touch=e.changedTouches[0];if(touch){stickTouch=touch.identifier;updateStick(touch);}},{passive:false});
+document.addEventListener("touchmove",e=>{if(stickTouch!==null){const touch=Array.from(e.touches).find(t=>t.identifier===stickTouch);if(touch){if(e.cancelable)e.preventDefault();updateStick(touch);}else resetStick();}else if(controlArea(e)&&e.cancelable)e.preventDefault();},{capture:true,passive:false});
+for(const type of ["touchend","touchcancel"])document.addEventListener(type,e=>{if(stickTouch!==null&&!Array.from(e.touches).some(t=>t.identifier===stickTouch))resetStick();},{capture:true,passive:true});
+stick.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")return;if(stickPointer!==null)resetStick();e.preventDefault();stickPointer=e.pointerId;try{stick.setPointerCapture(e.pointerId)}catch(err){}updateStick(e);});
+window.addEventListener("pointermove",e=>{if(e.pointerId===stickPointer){if(e.buttons===0)resetStick();else updateStick(e);}},true);
+for(const ev of ["pointerup","pointercancel","lostpointercapture"])window.addEventListener(ev,e=>{if(e.pointerId===stickPointer)resetStick();},true);
+for(const ev of ["blur","pagehide","orientationchange"])window.addEventListener(ev,resetStick);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)resetStick();});
 const touchScreen = matchMedia("(any-pointer: coarse)");
 const portrait = matchMedia("(orientation: portrait)");
 const expandArena = get("arena-view-expand");
