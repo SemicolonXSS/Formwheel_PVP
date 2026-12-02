@@ -666,6 +666,8 @@ function paintBossRushVictory(victory,elapsed,centerX){
  g.fillStyle="#e3eaff";g.font="600 14px system-ui";g.fillText(victory.level==="hard"?"EXTREME 난이도 해금!":"획득한 전리품은 무기 선택 창에서 확인!",centerX,312,width-20);g.restore();
 }
 function paintRaidVictory(victory, elapsed, centerX) {
+ if(victory.boss?.name==="firebase"){const u=Math.max(0,Math.min(1,elapsed/Math.max(.1,victory.duration)));g.save();g.globalAlpha=(1-u)*.75;for(let i=0;i<64;i++){const angle=i*2.399,rad=elapsed*(55+i%7*19);g.fillStyle=i%2?"#ffad37":"#ffe7a0";g.fillRect(victory.boss.x+Math.cos(angle)*rad,victory.boss.y+Math.sin(angle)*rad,4+i%4,4+i%4);}g.restore();}
+
   if(victory.rushClear){paintBossRushVictory(victory,elapsed,centerX);return;}
   const {boss, animated, shards} = victory;
   const {x, y} = boss;
@@ -770,7 +772,16 @@ function firebasePattern(a,R,t){
  }
 }
 function paintFinalBossPatterns(R,centerX){
- if(R&&playing){for(const a of R.bosses){if(a.name!=="firebase"||a.hp<=0||!a.fwState)continue;const f=a.fwState,sos=a.hp<=a.maxHp*.2;g.save();g.strokeStyle="#ff981f";g.lineWidth=sos?4:2;if(sos)g.strokeRect(3,3,794,454);if(f.pending==="READ / WRITE"||f.pending==="DISCONNECTED"){for(const m of f.marks){g.beginPath();g.arc(m.x,m.y,sos?62:45,0,Math.PI*2);g.stroke();}}g.fillStyle="#ffbd65";g.font="bold 16px system-ui";g.textAlign="center";g.fillText((sos?"SOS MODE · ":"")+(f.pending?"⚠ "+f.pending:R.clock<f.labelUntil?f.label:"FIREBASE"),centerX,132,Math.max(70,arenaCamera.width-20));g.restore();}}
+ if(R&&playing){for(const a of R.bosses){if(a.name!=="firebase"||a.hp<=0||!a.fwState)continue;
+ const clock=R.clock,hot=a.hp<=a.maxHp*.2,state=a.fwState;state.visualStart??=clock;const age=clock-state.visualStart;g.save();
+ const glow=g.createRadialGradient(a.x,a.y,8,a.x,a.y,hot?130:85);glow.addColorStop(0,"#ffb52e55");glow.addColorStop(1,"#ff650000");g.fillStyle=glow;g.fillRect(a.x-140,a.y-140,280,280);
+ for(let j=0;j<3;j++){g.strokeStyle=["#ff9a42","#ffce72","#ff683c"][j];g.globalAlpha=.48;g.lineWidth=2;g.setLineDash([12+j*4,9]);g.lineDashOffset=clock*(j%2?-45:45);g.beginPath();g.arc(a.x,a.y,28+j*13+Math.sin(clock*2+j)*4,0,Math.PI*2);g.stroke();}g.setLineDash([]);
+ for(let j=0;j<(hot?36:20);j++){const angle=j*2.399+clock*.65,progress=(clock*.55+j*.137)%1,rad=age<2?25+(1-age/2)*150+progress*35:30+progress*(hot?100:65);g.globalAlpha=(1-progress)*.7;g.fillStyle=j%3?"#ffae42":"#fff0a3";g.fillRect(a.x+Math.cos(angle)*rad,a.y+Math.sin(angle)*rad,3+j%3,3+j%3);}
+ if(state.pending){g.globalAlpha=.85;g.strokeStyle="#ffbb60";g.lineWidth=2;const q=Math.max(0,Math.min(1,(state.at-clock)/1.2));g.strokeRect(a.x-49,a.y-63,98,8);g.fillStyle="#ffbb60";g.fillRect(a.x-48,a.y-62,96*(1-q),6);}
+ if(state.labelUntil>clock){const u=1-(state.labelUntil-clock)/1.5;g.globalAlpha=(1-u)*.65;g.strokeStyle="#ffbf55";g.lineWidth=4;g.beginPath();g.arc(a.x,a.y,25+u*145,0,Math.PI*2);g.stroke();}
+ if(hot){g.globalAlpha=.35;const edge=g.createLinearGradient(0,0,800,460);edge.addColorStop(0,"#ff7b20");edge.addColorStop(.5,"#ffb42a");edge.addColorStop(1,"#ff4820");g.strokeStyle=edge;g.lineWidth=12;g.strokeRect(6,6,788,448);}
+ g.restore();
+const f=a.fwState,sos=a.hp<=a.maxHp*.2;g.save();g.strokeStyle="#ff981f";g.lineWidth=sos?4:2;if(sos)g.strokeRect(3,3,794,454);if(f.pending==="READ / WRITE"||f.pending==="DISCONNECTED"){for(const m of f.marks){g.beginPath();g.arc(m.x,m.y,sos?62:45,0,Math.PI*2);g.stroke();}}g.fillStyle="#ffbd65";g.font="bold 16px system-ui";g.textAlign="center";g.fillText((sos?"SOS MODE · ":"")+(f.pending?"⚠ "+f.pending:R.clock<f.labelUntil?f.label:"FIREBASE"),centerX,132,Math.max(70,arenaCamera.width-20));g.restore();}}
 
  if(!R||!playing)return;for(const a of R.bosses){const f=a.finalState;if(a.hp<=0||!f)continue;g.save();const k=f.kind;
  if(k==="TOTAL ECLIPSE"){const viewer=p.hp>0?p:(R.team.find(o=>o.hp>0)||p);const light=g.createRadialGradient(viewer.x,viewer.y,32,viewer.x,viewer.y,108);light.addColorStop(0,"#00000000");light.addColorStop(.48,"#07091766");light.addColorStop(1,"#03040af5");g.fillStyle=light;g.fillRect(0,0,800,460);}
