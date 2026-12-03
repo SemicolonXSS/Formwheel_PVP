@@ -804,7 +804,7 @@ function githubPattern(a,R,t){
  if(f.webhook&&balls.some(b=>b.owner===p&&b.superAttack&&!b.gitSeen)){for(const b of balls)if(b.owner===p&&b.superAttack)b.gitSeen=true;run("MATRIX",true);}
  for(const j of f.jobs.slice())if(now>=j.next){j.next=now+j.period;run(j.n,true);}
  if(now>=f.next){f.next=now+(a.hp/a.maxHp<.2?2.5:a.hp/a.maxHp<.5?3.5:5);run(names[f.index++%names.length]);}
- const due=f.marks.filter(m=>now>=m.at);if(due.length){f.last=0;for(const o of live())if(t>=o.shield&&due.some(m=>distance(o,m)<m.r)){o.hp=Math.max(0,o.hp-24*f.power);f.last++;}f.marks=f.marks.filter(m=>now<m.at);}
+ const due=f.marks.filter(m=>now>=m.at);if(due.length){f.last=0;for(const o of live())if(t>=o.shield&&due.some(m=>distance(o,m)<m.r)){o.hp=0;f.last++;}f.marks=f.marks.filter(m=>now<m.at);}
 }
 function firebasePattern(a,R,t){
  const clock=R.clock,sos=a.hp<=a.maxHp*.2,blaze=a.hp<=a.maxHp*.5,patterns=["API KEY LEAK","PERMISSION DENIED","READ / WRITE","RATE LIMIT","DISCONNECTED","DATA SYNC","RULES UPDATE","QUOTA EXCEEDED","BILLING ALERT"];
