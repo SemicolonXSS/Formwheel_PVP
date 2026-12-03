@@ -777,20 +777,20 @@ function githubPattern(a,R,t){
  const safe=names.filter(n=>!["ACTIONS","CRON","WORKFLOW DISPATCH","CACHE","RE-RUN FAILED JOBS","WEBHOOK"].includes(n));
  const mark=(x,y,r=48)=>{if(f.marks.length<80)f.marks.push({x,y,r,at:now+1.0});};
  const add=(n,period=10)=>{if(f.jobs.length<12)f.jobs.push({n,period,next:now+period});};
- function run(n,auto=false){f.label=n;f.until=now+2;
- if(!auto){if(f.record&&safe.includes(n)){add(n);f.record=false;}f.history.push(n);if(f.history.length>20)f.history.shift();}
+ function run(n,auto=false){if(auto){f.autoLabel=n;f.autoUntil=now+1.5;}else{f.label=n;f.until=now+3;}
+ if(!auto){if(f.record&&safe.includes(n)){add(n);f.record=false;}if(safe.includes(n)&&n!=="MATRIX"&&f.jobs.length<12&&!f.jobs.some(j=>j.n===n))add(n,14);f.history.push(n);if(f.history.length>20)f.history.shift();}
  switch(n){
- case "ACTIONS":f.record=true;run("MATRIX",true);f.label="ACTIONS · MATRIX";break;
+ case "ACTIONS":f.record=true;run("MATRIX",true);break;
  case "MATRIX":for(const o of live())for(const [dx,dy] of [[0,0],[-40,0],[40,0],[0,-40],[0,40]])mark(o.x+dx,o.y+dy,38);break;
  case "CRON":for(const period of [4,7,10])add("MATRIX",period);break;
- case "WORKFLOW DISPATCH":for(const j of f.jobs.slice())run(j.n,true);break;
+ case "WORKFLOW DISPATCH":for(const j of f.jobs.slice(0,4))run(j.n,true);break;
  case "RE-RUN FAILED JOBS":if(f.last===0){run("MATRIX",true);f.retry=now+1.5;}break;
  case "FORK":for(let i=0;i<5&&clones().length<12;i++){const pos=safeSpawn({x:a.x+Math.cos(i*2.1)*75,y:a.y+Math.sin(i*2.1)*75},16);R.minions.push({summoner:a,style:"attack",level:8,x:pos.x,y:pos.y,hp:180,maxHp:180,vx:0,vy:0,shot:t,shield:0,stun:0,slow:0,trail:[]});}break;
  case "PULL REQUEST":if(!clones().length)run("FORK",true);f.pr=now+5;break;
  case "MERGE":for(const o of clones()){a.hp=Math.min(a.maxHp,a.hp+o.hp*1.5);o.hp=0;}break;
  case "BRANCH PROTECTION":if(!clones().length)run("FORK",true);f.protect=now+15;break;
  case "RELEASE":f.power=Math.min(4,f.power+.4);run("MATRIX",true);break;
- case "CACHE":{const n=f.history.slice(0,-1).reverse().find(n=>safe.includes(n));if(n)run(n,true);run("MATRIX",true);break;}
+ case "CACHE":{const n=f.history.slice(0,-1).reverse().find(n=>safe.includes(n)&&n!=="MATRIX");if(n)run(n,true);run("MATRIX",true);break;}
  case "ROLLBACK":{const s=f.snap[0];if(s){a.hp=Math.min(a.maxHp,Math.max(a.hp,s.hp));const pos=safeSpawn(s,30);a.x=pos.x;a.y=pos.y;}break;}
  case "DEPENDABOT":f.dep=true;f.depAt=now+10;break;
  case "WEBHOOK":f.webhook=true;break;
@@ -819,7 +819,7 @@ function firebasePattern(a,R,t){
 }
 function paintFinalBossPatterns(R,centerX){
  if(!R||!playing)return;
- for(const a of R.bosses){if(a.hp<=0)continue;const death=Object.keys(raidBosses).indexOf(a.name)>Object.keys(raidBosses).indexOf("hydra");if(!death)continue;g.save();g.textAlign="center";g.font="bold 12px monospace";g.fillStyle="#ff6060";g.fillText(a.name==="github"?"UNOFFICIAL DEATH BOSS":"DEATH BOSS",a.x,a.y-52);const f=a.gitState;if(f){g.strokeStyle="#ff526d";g.fillStyle="#ff526d44";g.lineWidth=3;for(const m of f.marks){g.beginPath();g.arc(m.x,m.y,m.r,0,Math.PI*2);g.fill();g.stroke();}g.fillStyle="#7ee787";g.fillText((f.until>R.clock?(f.label||"GITHUB"):"GITHUB")+" | ACTIONS "+f.jobs.length+"/12",a.x,a.y-67);const clock=R.clock,urgent=a.hp/a.maxHp<.2;g.save();g.translate(a.x,a.y);const glow=g.createRadialGradient(0,0,8,0,0,110);glow.addColorStop(0,"#a371f766");glow.addColorStop(.5,"#7030cf33");glow.addColorStop(1,"#7030cf00");g.fillStyle=glow;g.fillRect(-110,-110,220,220);
+ for(const a of R.bosses){if(a.hp<=0)continue;const death=Object.keys(raidBosses).indexOf(a.name)>Object.keys(raidBosses).indexOf("hydra");if(!death)continue;g.save();g.textAlign="center";g.font="bold 12px monospace";g.fillStyle="#ff6060";g.fillText(a.name==="github"?"UNOFFICIAL DEATH BOSS":"DEATH BOSS",a.x,a.y-52);const f=a.gitState;if(f){g.strokeStyle="#ff526d";g.fillStyle="#ff526d44";g.lineWidth=3;for(const m of f.marks){g.beginPath();g.arc(m.x,m.y,m.r,0,Math.PI*2);g.fill();g.stroke();}g.fillStyle="#7ee787";g.fillText((f.until>R.clock?(f.label||"GITHUB"):"GITHUB")+" | ACTIONS "+f.jobs.length+"/12",a.x,a.y-67);if(f.autoUntil>R.clock){g.fillStyle="#c084fc";g.fillText("AUTO: "+f.autoLabel,a.x,a.y-82);}const clock=R.clock,urgent=a.hp/a.maxHp<.2;g.save();g.translate(a.x,a.y);const glow=g.createRadialGradient(0,0,8,0,0,110);glow.addColorStop(0,"#a371f766");glow.addColorStop(.5,"#7030cf33");glow.addColorStop(1,"#7030cf00");g.fillStyle=glow;g.fillRect(-110,-110,220,220);
  for(let i=0;i<6;i++){g.save();g.rotate(clock*(i%2?-.8:.8)+i);g.strokeStyle=i%3===0?"#7ee787":i%3===1?"#a371f7":"#ff6060";g.globalAlpha=.55;g.setLineDash([9+i*3,7]);g.lineWidth=2;g.beginPath();g.arc(0,0,30+i*9,0,Math.PI*2);g.stroke();g.restore();}
  for(let i=0;i<(urgent?72:40);i++){const angle=i*2.399+clock*(i%2?1:-1),rad=35+(i*17%65);g.globalAlpha=.35+.35*Math.sin(clock*2+i)**2;g.fillStyle=i%3===0?"#7ee787":"#c084fc";g.fillRect(Math.cos(angle)*rad,Math.sin(angle)*rad,3,3);}
  g.globalAlpha=.7;g.font="9px monospace";for(let i=0;i<12;i++){const x=Math.sin(i*31+clock*.3)*95,y=((i*19+clock*22)%160)-80;g.fillStyle=i%3?"#7ee787":"#ff6060";g.fillText(["git","RUN","101","ERR","CI"][i%5],x,y);}
