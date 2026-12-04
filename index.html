@@ -330,9 +330,40 @@ function startTag(){
 function updateTag(dt){
  const R=tagMatch;R.clock+=dt;const live=R.runners.filter(o=>o.hp>0);
  if(p.hp>0){const v=movement();move(p,v.x*190*dt,v.y*190*dt);}
- for(const o of live){if(o===p)continue;let best=null,score=-Infinity;for(let i=0;i<16;i++){const q=i*Math.PI/8,dx=Math.cos(q),dy=Math.sin(q),x=clamp(o.x+dx*65,16,784),y=clamp(o.y+dy*65,16,444);const value=Math.hypot(x-a.x,y-a.y)+Math.min(x-16,784-x,y-16,444-y)*.65+Math.sin(R.clock*2+i+o.y)*5;if(value>score){score=value;best={dx,dy}}}move(o,best.dx*185*dt,best.dy*185*dt);}
- const target=live.slice().sort((x,y)=>distance(a,x)-distance(a,y))[0];
- if(target){if(R.clock>=R.nextDash){R.nextDash=R.clock+10;R.dashUntil=R.clock+.32;}const v=norm(target.x-a.x,target.y-a.y),pace=R.clock<R.dashUntil?530:209;const step=Math.min(distance(a,target),pace*dt);move(a,v.x*step,v.y*step);if(R.clock>=R.nextHit&&distance(a,target)<=35){target.hp=Math.max(0,target.hp-50);R.nextHit=R.clock+5;}}
+ for(const o of live){
+  if(o===p)continue;
+  const index=R.runners.indexOf(o);
+  if(!o.route||R.clock>=o.route.until){
+   const angle=R.clock*.32+index*2.399;
+   o.route={x:400+Math.cos(angle)*245,y:230+Math.sin(angle)*125,until:R.clock+1.1+index*.08};
+  }
+  if(!o.check||R.clock>=o.check.until){
+   if(o.check&&Math.hypot(o.x-o.check.x,o.y-o.check.y)<25){o.route={x:400,y:230,until:R.clock+1.3};}
+   o.check={x:o.x,y:o.y,until:R.clock+1};
+  }
+  let best=null,score=-Infinity;
+  for(let i=0;i<24;i++){
+   const q=i*Math.PI/12,dx=Math.cos(q),dy=Math.sin(q),x=o.x+dx*85,y=o.y+dy*85;
+   if(x<22||x>778||y<22||y>438)continue;
+   const edge=Math.min(x-16,784-x,y-16,444-y),danger=distance(o,a)<210;
+   const separation=Math.min(120,...live.filter(v=>v!==o).map(v=>Math.hypot(x-v.x,y-v.y)));
+   const value=(danger?1.15:.22)*Math.hypot(x-a.x,y-a.y)+Math.min(edge,110)*1.5-Math.hypot(x-o.route.x,y-o.route.y)*(danger?.32:.95)+separation*.32+(o.heading? (dx*o.heading.dx+dy*o.heading.dy)*18:0);
+   if(value>score){score=value;best={dx,dy}}
+  }
+  if(!best){const v=norm(400-o.x,230-o.y);best={dx:v.x,dy:v.y};}
+  o.heading=best;move(o,best.dx*185*dt,best.dy*185*dt);
+ }
+ if(!R.target||R.target.hp<=0||R.clock>=(R.retargetAt||0)){
+  const choices=live.slice().sort((x,y)=>distance(a,x)-distance(a,y));
+  R.target=choices[0];R.retargetAt=R.clock+1.5;
+ }
+ const target=R.target;
+ if(target&&target.hp>0){
+  if(R.clock>=R.nextDash){R.nextDash=R.clock+10;R.dashUntil=R.clock+.32;}
+  const v=norm(target.x-a.x,target.y-a.y),pace=R.clock<R.dashUntil?530:209;
+  const step=Math.min(distance(a,target),pace*dt);move(a,v.x*step,v.y*step);
+  if(R.clock>=R.nextHit&&distance(a,target)<=35){target.hp=Math.max(0,target.hp-50);R.nextHit=R.clock+5;R.retargetAt=R.clock;}
+ }
  const remaining=R.runners.filter(o=>o.hp>0);get("hp").textContent=String(p.hp);get("aihp").textContent="∞";
  get("status").textContent="TAG · 생존 "+remaining.length+"/"+R.runners.length+" · 대시 "+Math.max(0,Math.ceil(R.nextDash-R.clock))+"초 · 태그 "+Math.max(0,Math.ceil(R.nextHit-R.clock))+"초"+(p.hp===0?" · 관전":"");
  if(remaining.length<=1){playing=false;held=false;keys.clear();resetStick();get("arena-start").disabled=false;get("arena-start").textContent="↻ 다시 시작하기";get("status").textContent="TAG 종료 · "+(remaining[0]?.name||"없음")+" 우승";get("fire").disabled=false;get("special").disabled=false;}
