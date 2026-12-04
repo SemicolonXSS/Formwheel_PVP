@@ -330,8 +330,8 @@ function startTag(){
  tagMatch={clock:0,source,targetSide,deadline:15,round:1,taggers:[a,second],runners:[p,...Array.from({length:count},(_,i)=>runner(...spawn(i+1),"AI "+(i+1)))],eliminated:[]};
  for(const h of tagMatch.taggers)Object.assign(h,{nextHit:0,nextDash:10,dashUntil:0});
  const profiles=[
- {name:"초보",risk:.05,delay:1.8,error:.65,wait:1.2,claim:0,pace:.78},
- {name:"일반",risk:.35,delay:1.1,error:.25,wait:.4,claim:12,pace:.92},
+ {name:"초보",risk:.15,delay:.9,error:.38,wait:.4,claim:5,pace:.95},
+ {name:"일반",risk:.45,delay:.65,error:.18,wait:.2,claim:16,pace:1},
  {name:"돌진",risk:0,delay:.55,error:.12,wait:0,claim:8,pace:1},
  {name:"신중",risk:1.6,delay:.9,error:.07,wait:.5,claim:22,pace:.94},
  {name:"천재",risk:1.0,delay:.25,error:0,wait:0,claim:65,pace:1}
@@ -342,7 +342,16 @@ function startTag(){
  const ranks=document.createElement("div");ranks.id="tag-rank-panel";ranks.style.cssText="padding:10px;margin:8px 0;border:1px solid #64748b;border-radius:10px;font-size:12px;line-height:1.6;max-height:190px;overflow:auto";get("battle-card").append(ranks);paintTagRanks(tagMatch);
  playing=true;armed=false;held=false;keys.clear();resetStick();get("battle-card").classList.remove("raid-in-progress");setArenaMatchActive(true);get("fire").disabled=true;get("special").disabled=true;get("arena-start").disabled=true;get("arena-start").textContent="TAG 진행 중";get("status").textContent="TAG · 마지막까지 살아남으세요!";
 }
-function resetTagCoins(R){R.coins=Array.from({length:60},(_,i)=>({x:(R.targetSide==="left"?25:675)+(i%5)*24+(Math.random()-.5)*8,y:22+Math.floor(i/5)*37+(Math.random()-.5)*10,taken:false}));}
+function resetTagCoins(R){
+ R.coins=Array.from({length:60},(_,i)=>({x:(R.targetSide==="left"?25:675)+(i%5)*24+(Math.random()-.5)*8,y:22+Math.floor(i/5)*37+(Math.random()-.5)*10,taken:false,value:1}));
+ const grid=Array.from({length:209},(_,id)=>({id,x:40+id%19*40,y:30+Math.floor(id/19)*40})).filter(n=>!blocked(n.x,n.y,18));
+ const ids=new Map(grid.map(n=>[n.id,n]));
+ const middle=grid.filter(n=>n.x>165&&n.x<635);
+ const degree=n=>[n.id-19,n.id+19,n.id-1,n.id+1].filter(id=>{const v=ids.get(id);return v&&distance(n,v)<=41&&firstWallHit(n.x,n.y,v.x,v.y)===null&&!blocked((n.x+v.x)/2,(n.y+v.y)/2,18);}).length;
+ const choices=middle.map(n=>({n,priority:Math.random()+(degree(n)<=1?2:0)})).sort((a,b)=>b.priority-a.priority).slice(0,28);
+ for(const {n} of choices)R.coins.push({x:n.x,y:n.y,taken:false,value:1});
+ R.nextBonus=R.clock+2+Math.random()*2;
+}
 function tagScoreOrder(R){return R.runners.slice().sort((x,y)=>y.coins-x.coins||(y.outAt??R.clock)-(x.outAt??R.clock)||R.runners.indexOf(x)-R.runners.indexOf(y));}
 function paintTagRanks(R){const panel=get("tag-rank-panel");if(!panel)return;const order=tagScoreOrder(R);const label="TAG 코인 순위\n"+order.map((o,i)=>(order.findIndex(v=>v.coins===o.coins)+1)+"위 · "+o.name+" · "+o.coins+" 코인 · "+(o.hp>0?o.hp+" HP":"탈락")).join("\n");if(panel.textContent!==label){panel.textContent=label;panel.style.whiteSpace="pre-line";}}
 function showTagResult(R,remaining){
@@ -369,48 +378,47 @@ function updateTag(dt){
  const nodes=R.nodes??=Array.from({length:19*11},(_,i)=>({x:40+(i%19)*40,y:30+Math.floor(i/19)*40,id:i})).filter(n=>!blocked(n.x,n.y,18));
  const byId=R.byId??=new Map(nodes.map(n=>[n.id,n]));
  const nearest=o=>nodes.reduce((best,n)=>distance(o,n)<distance(o,best)?n:best,nodes[0]);
+ const edges=R.edges??=new Map(nodes.map(n=>[n.id,[n.id-19,n.id+19,n.id-1,n.id+1].map(id=>byId.get(id)).filter(v=>v&&distance(n,v)<=41&&firstWallHit(n.x,n.y,v.x,v.y)===null&&!blocked((n.x+v.x)/2,(n.y+v.y)/2,18))]));
+ if(R.clock>=R.nextBonus){const pool=nodes.filter(n=>!tagZone(n)&&!R.coins.some(c=>!c.taken&&distance(c,n)<22));if(pool.length){const n=pool[Math.floor(Math.random()*pool.length)];R.coins.push({x:n.x,y:n.y,taken:false,value:1});}R.nextBonus=R.clock+2+Math.random()*2;}
+ if(R.safeRound!==R.round){R.safeRound=R.round;R.safeDist=new Map();R.safeNext=new Map();const queue=nodes.filter(n=>tagZone(n)===R.targetSide);for(const n of queue)R.safeDist.set(n.id,0);for(let i=0;i<queue.length;i++){const n=queue[i];for(const v of edges.get(n.id)){if(R.safeDist.has(v.id))continue;R.safeDist.set(v.id,R.safeDist.get(n.id)+40);R.safeNext.set(v.id,n);queue.push(v);}}}
+ function safeRoute(o){let n=nearest(o);const route=[n];while(R.safeNext.has(n.id)){n=R.safeNext.get(n.id);route.push(n);}return route;}
+ function routeLength(route,o){return route.length?distance(o,route[0])+(route.length-1)*40:Infinity;}
+
  function path(from,to){
   const src=nearest(from),dst=nearest(to),queue=[src],seen=new Map([[src.id,null]]);
-  for(let k=0;k<queue.length;k++){const n=queue[k];if(n===dst)break;for(const id of [n.id-19,n.id+19,n.id-1,n.id+1]){const v=byId.get(id);if(!v||seen.has(id)||distance(n,v)>41||firstWallHit(n.x,n.y,v.x,v.y)!==null||blocked((n.x+v.x)/2,(n.y+v.y)/2,18))continue;seen.set(id,n);queue.push(v);}}
+  for(let k=0;k<queue.length;k++){const n=queue[k];if(n===dst)break;for(const v of edges.get(n.id)){if(seen.has(v.id))continue;seen.set(v.id,n);queue.push(v);}}
   if(!seen.has(dst.id))return [];
   const route=[];for(let n=dst;n;n=seen.get(n.id))route.unshift(n);return route;
  }
  function follow(o,pace){while(o.path?.length&&distance(o,o.path[0])<5)o.path.shift();const n=o.path?.[0];if(!n)return;const v=norm(n.x-o.x,n.y-o.y),step=Math.min(distance(o,n),pace*dt);move(o,v.x*step,v.y*step);}
  const freeCoins=R.coins.filter(c=>!c.taken);
- const danger=new Map(freeCoins.map(c=>[c,Math.min(...R.taggers.map(h=>distance(c,h)))]));
+ const danger=new Map(freeCoins.map(c=>[c,tagZone(c)?250:Math.min(...R.taggers.map(h=>distance(c,h)))]));
  for(const o of live){
   if(o===p)continue;
-  const B=o.brain;
+  const B=o.brain,pace=190*B.pace,here=nearest(o),left=R.deadline-R.clock;
+  const escape=(R.safeDist.get(here.id)??Infinity)+distance(o,here);
+  const margin=o.profile==="천재"?1.1:o.profile==="신중"?1.7:.7;
+  const urgent=tagZone(o)!==R.targetSide&&left<=escape/pace+margin;
+  if(urgent){if(!o.evacuating||o.routeRound!==R.round||!o.path?.length){o.path=safeRoute(o);o.coinGoal=null;o.routeRound=R.round;o.evacuating=true;}follow(o,pace);continue;}
+  if(o.evacuating){o.evacuating=false;o.planAt=0;}
   if(R.clock<(o.nextMove||0))continue;
-  if(R.clock>=(o.planAt||0)||o.routeRound!==R.round||(B.error<.2&&o.coinGoal?.taken&&R.clock>=(o.coinReplanAt||0))){
-   o.coinReplanAt=R.clock+Math.max(.18,B.delay*.5);
-   const changed=o.routeRound!==R.round;
-   o.routeRound=R.round;o.planAt=R.clock+B.delay*(.8+Math.random()*.4);
-   if(changed&&B.wait){o.nextMove=R.clock+Math.random()*B.wait;o.path=[];o.coinGoal=null;continue;}
+  if(R.clock>=(o.planAt||0)||o.routeRound!==R.round||!o.path?.length||(o.coinGoal?.taken&&R.clock>=(o.coinReplanAt||0))){
+   o.coinReplanAt=R.clock+.18;o.routeRound=R.round;o.planAt=R.clock+B.delay;
    const free=freeCoins.filter(c=>!c.taken);
    const claim=c=>live.reduce((n,v)=>n+(v!==o&&v.coinGoal===c?1:0),0);
-   const score=c=>distance(o,c)-Math.min(180,danger.get(c)||0)*B.risk+claim(c)*B.claim+Math.sin(c.y*.035+o.bias+R.round)*(B.error*130);
-   let goal=null;
-   if(Math.random()<B.error){
-    if(Math.random()<.35||!free.length){
-     const wander=nodes.filter(n=>tagZone(n)===tagZone(o)||!tagZone(n));goal=wander[Math.floor(Math.random()*wander.length)]||null;
-    }else goal=free[Math.floor(Math.random()*free.length)];
-   }else if(free.length){
-    const ranked=free.map(c=>({c,s:score(c)})).sort((x,y)=>x.s-y.s);
-    goal=ranked[0].c;
-    if(o.profile==="천재"){
-     let best=Infinity,bestPath=null;
-     for(const {c} of ranked.slice(0,5)){const route=path(o,c);if(!route.length)continue;const cost=route.length*40+distance(route[route.length-1],c)+claim(c)*B.claim-Math.min(180,danger.get(c)||0)*B.risk;if(cost<best){best=cost;goal=c;bestPath=route;}}
-     if(bestPath){o.path=bestPath;o.path.push(goal);o.coinGoal=goal;follow(o,190*B.pace);continue;}
-    }
-   }
-   if(!goal){const safe=nodes.filter(n=>tagZone(n));goal=safe[Math.floor(Math.random()*safe.length)]||null;}
-   if(goal){o.path=path(o,goal);if(o.path.length)o.path.push(goal);o.coinGoal=free.includes(goal)?goal:null;}
-   else {o.path=[];o.coinGoal=null;}
+   const score=c=>distance(o,c)+(R.safeDist.get(nearest(c).id)??999)*.22-Math.min(180,danger.get(c)||0)*B.risk+claim(c)*B.claim+Math.sin(c.y*.035+o.bias+R.round)*B.error*65;
+   const ranked=free.map(c=>({c,s:score(c)})).sort((x,y)=>x.s-y.s);
+   let goal=null,bestPath=null,best=Infinity;
+   const shortlist=ranked.slice(0,o.profile==="천재"?10:o.profile==="초보"?4:6);
+   for(const {c} of shortlist){const route=path(o,c),n=nearest(c);const travel=routeLength(route,o)+distance(n,c);const back=tagZone(c)===R.targetSide?0:(R.safeDist.get(n.id)??Infinity)+distance(n,c);if((travel+back)/pace+margin>left)continue;
+    const risk=Math.min(180,danger.get(c)||0),cost=travel+back*.16+claim(c)*B.claim-risk*B.risk+Math.random()*B.error*100;
+    if(cost<best){best=cost;goal=c;bestPath=route;}}
+   if(goal){o.path=bestPath;o.path.push(goal);o.coinGoal=goal;}
+   else {o.path=safeRoute(o);o.coinGoal=null;}
   }
-  follow(o,190*B.pace);
+  follow(o,pace);
  }
- for(const coin of R.coins){if(coin.taken)continue;const collector=live.filter(o=>o.hp>0&&distance(o,coin)<=22).sort((x,y)=>distance(x,coin)-distance(y,coin))[0];if(collector){coin.taken=true;collector.coins++;}}
+ for(const coin of R.coins){if(coin.taken)continue;const collector=live.filter(o=>o.hp>0&&distance(o,coin)<=22).sort((x,y)=>distance(x,coin)-distance(y,coin))[0];if(collector){coin.taken=true;collector.coins+=coin.value||1;}}
  for(const h of R.taggers){
   const eligible=live.filter(o=>o.hp>0&&!tagZone(o));if(!live.some(o=>o.hp>0))break;
   if(!h.target||h.target.hp<=0||tagZone(h.target)||R.clock>=(h.retargetAt||0)){
