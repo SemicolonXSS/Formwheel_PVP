@@ -327,7 +327,7 @@ function startTag(){
  const spawn=(i)=>[source==="left"?24+(i%5)*28:776-(i%5)*28,30+Math.floor(i/5)*44];
  p=runner(...spawn(0),"PLAYER");a=runner(320,230,"TAGGER 1");a.hp=a.maxHp=Infinity;
  const second=runner(500,230,"TAGGER 2");second.hp=second.maxHp=Infinity;
- tagMatch={clock:0,source,targetSide,deadline:10,round:1,taggers:[a,second],runners:[p,...Array.from({length:count},(_,i)=>runner(...spawn(i+1),"AI "+(i+1)))],eliminated:[]};
+ tagMatch={clock:0,source,targetSide,deadline:15,round:1,taggers:[a,second],runners:[p,...Array.from({length:count},(_,i)=>runner(...spawn(i+1),"AI "+(i+1)))],eliminated:[]};
  for(const h of tagMatch.taggers)Object.assign(h,{nextHit:0,nextDash:10,dashUntil:0});
  const profiles=[
  {name:"초보",risk:.05,delay:1.8,error:.65,wait:1.2,claim:0,pace:.78},
@@ -429,7 +429,7 @@ function updateTag(dt){
  if(R.clock>=R.deadline){
   for(const o of R.runners){if(o.hp>0&&tagZone(o)!==R.targetSide){o.hp=0;o.outReason="시간 초과";o.outRound=R.round;o.outAt=R.deadline;o.path=[];R.eliminated.push(o);}}
   if(!R.runners.some(o=>o.hp>0)){get("hp").textContent=String(p.hp);paintTagRanks(R);showTagResult(R,[]);return;}
-  R.source=R.targetSide;R.targetSide=R.source==="left"?"right":"left";R.round++;R.deadline+=Math.max(4,10-(R.round-1)*.5);resetTagCoins(R);
+  R.source=R.targetSide;R.targetSide=R.source==="left"?"right":"left";R.round++;R.deadline+=Math.max(4,15-(R.round-1)*.2);resetTagCoins(R);
   const spots=nodes.filter(n=>n.x>=230&&n.x<=570&&!blocked(n.x,n.y,18));
   const spot=spots.slice().sort((x,y)=>Math.min(...R.taggers.map(h=>distance(y,h)))-Math.min(...R.taggers.map(h=>distance(x,h))))[0];
   if(spot){R.taggers.push({x:spot.x,y:spot.y,name:"TAGGER "+(R.taggers.length+1),hp:Infinity,maxHp:Infinity,vx:0,vy:0,trail:[],shield:0,stun:0,nextHit:R.clock+2,nextDash:R.clock+10,dashUntil:0});}
