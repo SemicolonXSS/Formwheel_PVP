@@ -427,6 +427,8 @@ function updateTag(dt){
   }
  }
  if(R.clock>=R.deadline){
+  for(const o of R.runners){if(o.hp>0&&tagZone(o)!==R.targetSide){o.hp=0;o.outReason="시간 초과";o.outRound=R.round;o.outAt=R.deadline;o.path=[];R.eliminated.push(o);}}
+  if(!R.runners.some(o=>o.hp>0)){get("hp").textContent=String(p.hp);paintTagRanks(R);showTagResult(R,[]);return;}
   R.source=R.targetSide;R.targetSide=R.source==="left"?"right":"left";R.round++;R.deadline+=Math.max(4,10-(R.round-1)*.5);resetTagCoins(R);
   const spots=nodes.filter(n=>n.x>=230&&n.x<=570&&!blocked(n.x,n.y,18));
   const spot=spots.slice().sort((x,y)=>Math.min(...R.taggers.map(h=>distance(y,h)))-Math.min(...R.taggers.map(h=>distance(x,h))))[0];
