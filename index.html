@@ -336,11 +336,24 @@ function startTag(){
  {name:"신중",risk:1.6,delay:.9,error:.07,wait:.5,claim:22,pace:.94},
  {name:"천재",risk:1.0,delay:.25,error:0,wait:0,claim:65,pace:1}
  ];
+ tagMatch.profiles=profiles;
  const profileOrder=[0,4,1,2,3];
- tagMatch.runners.forEach((o,i)=>{if(!i)return;const base=profiles[profileOrder[(i-1)%5]];o.brain={...base,delay:base.delay*(.85+Math.random()*.3),error:Math.min(1,base.error*(.8+Math.random()*.4))};o.profile=base.name;o.bias=Math.random()*6.283;o.planAt=0;o.nextMove=base.wait*Math.random();});
+ tagMatch.runners.forEach((o,i)=>{if(!i)return;const base=profiles[profileOrder[(i-1)%5]];o.brain={...base,delay:base.delay*(.85+Math.random()*.3),error:Math.min(1,base.error*(.8+Math.random()*.4))};o.profile=base.name;o.profileCheckAt=5+Math.random()*3;o.profileCoins=0;o.profileHp=o.hp;o.profileStalls=0;o.bias=Math.random()*6.283;o.planAt=0;o.nextMove=base.wait*Math.random();});
  resetTagCoins(tagMatch);
  const ranks=document.createElement("div");ranks.id="tag-rank-panel";ranks.style.cssText="padding:10px;margin:8px 0;border:1px solid #64748b;border-radius:10px;font-size:12px;line-height:1.6;max-height:190px;overflow:auto";get("battle-card").append(ranks);paintTagRanks(tagMatch);
  playing=true;armed=false;held=false;keys.clear();resetStick();get("battle-card").classList.remove("raid-in-progress");setArenaMatchActive(true);get("fire").disabled=true;get("special").disabled=true;get("arena-start").disabled=true;get("arena-start").textContent="TAG 진행 중";get("status").textContent="TAG · 마지막까지 살아남으세요!";
+}
+function adaptTagProfile(R,o){
+ if(R.clock<o.profileCheckAt||o.evacuating)return;
+ o.profileCheckAt=R.clock+6+Math.random()*2;
+ const gained=o.coins-o.profileCoins, hurt=o.hp<o.profileHp;
+ o.profileStalls=gained===0?o.profileStalls+1:0;
+ o.profileCoins=o.coins;o.profileHp=o.hp;
+ const next=hurt?"신중":o.profileStalls>=2?(o.profile==="초보"?"일반":"돌진"):gained>=4?"천재":gained>=2?"일반":o.profile;
+ if(next===o.profile)return;
+ const base=R.profiles.find(v=>v.name===next);if(!base)return;
+ o.brain={...base,delay:base.delay*(.85+Math.random()*.3),error:Math.min(1,base.error*(.8+Math.random()*.4))};
+ o.profile=next;o.profileStalls=0;o.path=[];o.coinGoal=null;o.planAt=0;
 }
 function resetTagCoins(R){
  R.coins=Array.from({length:60},(_,i)=>({x:(R.targetSide==="left"?25:675)+(i%5)*24+(Math.random()-.5)*8,y:22+Math.floor(i/5)*37+(Math.random()-.5)*10,taken:false,value:1}));
@@ -353,7 +366,7 @@ function resetTagCoins(R){
  R.nextBonus=R.clock+2+Math.random()*2;
 }
 function tagScoreOrder(R){return R.runners.slice().sort((x,y)=>y.coins-x.coins||(y.outAt??R.clock)-(x.outAt??R.clock)||R.runners.indexOf(x)-R.runners.indexOf(y));}
-function paintTagRanks(R){const panel=get("tag-rank-panel");if(!panel)return;const order=tagScoreOrder(R);const label="TAG 코인 순위\n"+order.map((o,i)=>(order.findIndex(v=>v.coins===o.coins)+1)+"위 · "+o.name+" · "+o.coins+" 코인 · "+(o.hp>0?o.hp+" HP":"탈락")).join("\n");if(panel.textContent!==label){panel.textContent=label;panel.style.whiteSpace="pre-line";}}
+function paintTagRanks(R){const panel=get("tag-rank-panel");if(!panel)return;const order=tagScoreOrder(R);const label="TAG 코인 순위\n"+order.map((o,i)=>(order.findIndex(v=>v.coins===o.coins)+1)+"위 · "+o.name+(o.profile?" ["+o.profile+"]":"")+" · "+o.coins+" 코인 · "+(o.hp>0?o.hp+" HP":"탈락")).join("\n");if(panel.textContent!==label){panel.textContent=label;panel.style.whiteSpace="pre-line";}}
 function showTagResult(R,remaining){
  if(R.finished)return;R.finished=true;playing=false;held=false;armed=false;keys.clear();resetStick();balls=[];
  const order=tagScoreOrder(R);R.finalOrder=order;
@@ -395,6 +408,7 @@ function updateTag(dt){
  const danger=new Map(freeCoins.map(c=>[c,tagZone(c)?250:Math.min(...R.taggers.map(h=>distance(c,h)))]));
  for(const o of live){
   if(o===p)continue;
+  if(R.deadline-R.clock>3)adaptTagProfile(R,o);
   const B=o.brain,pace=190*B.pace,here=nearest(o),left=R.deadline-R.clock;
   const escape=(R.safeDist.get(here.id)??Infinity)+distance(o,here);
   const margin=o.profile==="천재"?1.1:o.profile==="신중"?1.7:.7;
