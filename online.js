@@ -59,7 +59,19 @@ if(data.status==="playing"&&host&&!loop)hostStart();if(data.status==="playing"&&
  if(host&&!data.guest)status("친구를 기다리는 중 · 코드 "+code);
 }if(data.status==="playing"&&data.state?.winner!=null)el("online-ready").disabled=host?data.readyHost:data.readyGuest;},e=>{status("DB 접근 오류: "+e.message+" · Firebase 규칙을 확인해 주세요.");cleanup();});
 }catch(e){cleanup();status("연결 실패: "+e.message+(e.code?" [오류 코드: "+e.code+"]":"")+(build().weapon.startsWith("legacy:")?" · 전리품은 최신 Firebase 규칙 게시 후 사용할 수 있어요.":""));}}
-el("online-create").onclick=()=>init("create");el("online-join").onclick=()=>init("join");
+// One create/join request at a time. A second tap must not allocate an
+// orphan room or replace the room listener while authentication is pending.
+let onlineStarting=false;
+async function connectOnline(kind){
+ if(onlineStarting)return;
+ onlineStarting=true;
+ const create=el("online-create"),join=el("online-join");
+ const oldCreate=create.disabled,oldJoin=join.disabled;
+ create.disabled=join.disabled=true;
+ try{await init(kind);}
+ finally{onlineStarting=false;create.disabled=oldCreate;join.disabled=oldJoin;}
+}
+el("online-create").onclick=()=>connectOnline("create");el("online-join").onclick=()=>connectOnline("join");
 el("online-copy").onclick=async()=>{if(!code)return;try{await navigator.clipboard.writeText(code);status("코드를 복사했어요: "+code)}catch{status("방 코드: "+code)}};
 let startPending=false;
 function canStartRound(data){
